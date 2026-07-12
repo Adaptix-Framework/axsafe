@@ -8,21 +8,34 @@ import (
 
 var ErrEmptyPQueue = errors.New("priority queue is empty")
 
+const maxPQCapacity = 0x10000 // 65536 items
+
 type PriorityQueue struct {
-	mu     sync.Mutex
-	queues map[uint]*queue // priority → FIFO queue
-	levels []uint          // sorted descending (highest first)
-	total  int
+	mu          sync.Mutex
+	queues      map[uint]*queue // priority → FIFO queue
+	levels      []uint          // sorted desc (highest first)
+	total       int
+	maxCapacity int
 }
 
 func NewPriorityQueue(capacity int) *PriorityQueue {
+	if capacity <= 0 {
+		capacity = 0x1000
+	}
+	if capacity > maxPQCapacity {
+		capacity = maxPQCapacity
+	}
 	return &PriorityQueue{
-		queues: make(map[uint]*queue),
+		queues:      make(map[uint]*queue),
+		maxCapacity: capacity,
 	}
 }
 
 func (pq *PriorityQueue) Push(priority uint, value interface{}) {
 	pq.mu.Lock()
+	if pq.total >= pq.maxCapacity {
+		pq.evictLowest()
+	}
 	q, ok := pq.queues[priority]
 	if !ok {
 		q = newQueue()
@@ -35,6 +48,17 @@ func (pq *PriorityQueue) Push(priority uint, value interface{}) {
 	q.push(value)
 	pq.total++
 	pq.mu.Unlock()
+}
+
+func (pq *PriorityQueue) evictLowest() {
+	for i := len(pq.levels) - 1; i >= 0; i-- {
+		q := pq.queues[pq.levels[i]]
+		if q.len() > 0 {
+			q.pop()
+			pq.total--
+			return
+		}
+	}
 }
 
 func (pq *PriorityQueue) Pop() (interface{}, error) {

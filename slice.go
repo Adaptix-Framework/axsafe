@@ -65,6 +65,22 @@ func (sl *Slice) CutArray() []interface{} {
 	return array
 }
 
+func (sl *Slice) DeleteIf(predicate func(index uint, value interface{}) bool) {
+	sl.mutex.Lock()
+	defer sl.mutex.Unlock()
+
+	result := sl.items[:0]
+	for i, v := range sl.items {
+		if !predicate(uint(i), v) {
+			result = append(result, v)
+		}
+	}
+	for i := len(result); i < len(sl.items); i++ {
+		sl.items[i] = nil
+	}
+	sl.items = result
+}
+
 func (sl *Slice) Len() uint {
 	sl.mutex.RLock()
 	defer sl.mutex.RUnlock()
